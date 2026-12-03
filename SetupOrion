@@ -2690,10 +2690,10 @@ verificar_campos() {
     
         echo -e "\e[97mPasso$amarelo 3/3\e[0m"
         echo -e "\e[97mObs: A Senha não aparecera ao digitar\e[0m"
-        read -s -p "Digite a Senha (ex: @Senha123_): " NOVA_SENHA
+        read -s -p "Digite a Senha (ex: @Senha123_): " SENHA
         echo ""
 
-        verificar_token "$PORTAINER_URL" "$NOVO_USUARIO" "$NOVA_SENHA" true
+        verificar_token "$PORTAINER_URL" "$USUARIO" "$SENHA" true
     else
         verificar_token "$PORTAINER_URL" "$USUARIO" "$SENHA" false
     fi
