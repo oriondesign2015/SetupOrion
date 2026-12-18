@@ -4450,15 +4450,19 @@ services:
 ## --------------------------- ORION --------------------------- ##
 
   postgres:
-    image: postgres:14 ## Versão do postgres
+    image: postgres:18 ## Versão do postgres
     command: >
       postgres
       -c max_connections=500
-      -c shared_buffers=512MB
+      -c shared_buffers=256MB
+      -c effective_cache_size=768MB
+      -c random_page_cost=1.1
+      -c log_min_duration_statement=1000
+      -c log_lock_waits=on
       -c timezone=America/Sao_Paulo
 
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
 
     networks:
       - $nome_rede_interna ## Nome da rede interna
@@ -4473,6 +4477,15 @@ services:
 
     ## 🌎 Timezone
       - TZ=America/Sao_Paulo
+
+    stop_grace_period: 90s ## Tempo para o Postgres desligar com segurança
+
+    ## 📄 Rotação de logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
     deploy:
       mode: replicated
@@ -4588,15 +4601,19 @@ services:
 ## --------------------------- ORION --------------------------- ##
 
   postgres${1:+_$1}:
-    image: postgres:14 ## Versão do postgres
+    image: postgres:18 ## Versão do postgres
     command: >
       postgres
       -c max_connections=500
-      -c shared_buffers=512MB
+      -c shared_buffers=256MB
+      -c effective_cache_size=768MB
+      -c random_page_cost=1.1
+      -c log_min_duration_statement=1000
+      -c log_lock_waits=on
       -c timezone=America/Sao_Paulo
 
     volumes:
-      - postgres${1:+_$1}_data:/var/lib/postgresql/data
+      - postgres${1:+_$1}_data:/var/lib/postgresql
 
     networks:
       - $nome_rede_interna ## Nome da rede interna
@@ -4611,6 +4628,15 @@ services:
 
     ## 🌎 Timezone
       - TZ=America/Sao_Paulo
+
+    stop_grace_period: 90s ## Tempo para o Postgres desligar com segurança
+
+    ## 📄 Rotação de logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
     deploy:
       mode: replicated
@@ -4737,7 +4763,11 @@ services:
     command: >
       postgres
       -c max_connections=500
-      -c shared_buffers=512MB
+      -c shared_buffers=256MB
+      -c effective_cache_size=768MB
+      -c random_page_cost=1.1
+      -c log_min_duration_statement=1000
+      -c log_lock_waits=on
       -c timezone=America/Sao_Paulo
 
     volumes:
@@ -4756,6 +4786,15 @@ services:
 
     ## 🌎 Timezone
       - TZ=America/Sao_Paulo
+
+    stop_grace_period: 90s ## Tempo para o PgVector desligar com segurança
+
+    ## 📄 Rotação de logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
     deploy:
       mode: replicated
@@ -4877,7 +4916,11 @@ services:
     command: >
       postgres
       -c max_connections=500
-      -c shared_buffers=512MB
+      -c shared_buffers=256MB
+      -c effective_cache_size=768MB
+      -c random_page_cost=1.1
+      -c log_min_duration_statement=1000
+      -c log_lock_waits=on
       -c timezone=America/Sao_Paulo
 
     volumes:
@@ -4896,6 +4939,15 @@ services:
 
     ## 🌎 Timezone
       - TZ=America/Sao_Paulo
+
+    stop_grace_period: 90s ## Tempo para o PgVector desligar com segurança
+
+    ## 📄 Rotação de logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
     deploy:
       mode: replicated
