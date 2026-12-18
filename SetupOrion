@@ -8826,7 +8826,6 @@ services:
       - EXECUTIONS_MODE=queue
       - EXECUTIONS_TIMEOUT=3600
       - EXECUTIONS_TIMEOUT_MAX=7200
-      - OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS=true
       - N8N_DISABLE_PRODUCTION_MAIN_PROCESS=true
       - N8N_RUNNERS_MODE=external
       - N8N_RUNNERS_TASK_TIMEOUT=300
@@ -8860,9 +8859,6 @@ services:
       - EXECUTIONS_DATA_PRUNE=true
       - EXECUTIONS_DATA_MAX_AGE=336
 
-    ## 🧠 Recursos de IA
-      - N8N_AI_ENABLED=false
-
     ## 🕒 Fuso Horário
       - GENERIC_TIMEZONE=America/Sao_Paulo
       - TZ=America/Sao_Paulo
@@ -8879,7 +8875,7 @@ services:
           memory: 1024M
       labels:
         - traefik.enable=true
-        - traefik.http.routers.n8n${1:+_$1}_editor.rule=Host(\`$url_editorn8n\`) && !PathPrefix(\`/metrics\`) ## Url do Editor do N8N
+        - traefik.http.routers.n8n${1:+_$1}_editor.rule=Host(\`$url_editorn8n\`) && !PathRegexp(\`(?i)^/metrics\`) ## Url do Editor do N8N
         - traefik.http.routers.n8n${1:+_$1}_editor.entrypoints=websecure
         - traefik.http.routers.n8n${1:+_$1}_editor.priority=10
         - traefik.http.routers.n8n${1:+_$1}_editor.tls.certresolver=letsencryptresolver
@@ -8889,6 +8885,11 @@ services:
         - traefik.http.routers.n8n${1:+_$1}_webhook_test.priority=20
         - traefik.http.routers.n8n${1:+_$1}_webhook_test.tls.certresolver=letsencryptresolver
         - traefik.http.routers.n8n${1:+_$1}_webhook_test.service=n8n${1:+_$1}_editor
+        - traefik.http.routers.n8n${1:+_$1}_webhook_agents.rule=Host(\`$url_webhookn8n\`) && (PathPrefix(\`/rest/projects\`) || PathPrefix(\`/.well-known/oauth-protected-resource\`)) ## Canais dos Agents (Slack, Telegram, WhatsApp)
+        - traefik.http.routers.n8n${1:+_$1}_webhook_agents.entrypoints=websecure
+        - traefik.http.routers.n8n${1:+_$1}_webhook_agents.priority=20
+        - traefik.http.routers.n8n${1:+_$1}_webhook_agents.tls.certresolver=letsencryptresolver
+        - traefik.http.routers.n8n${1:+_$1}_webhook_agents.service=n8n${1:+_$1}_editor
         - traefik.http.services.n8n${1:+_$1}_editor.loadbalancer.server.port=5678
         - traefik.http.services.n8n${1:+_$1}_editor.loadbalancer.passHostHeader=1
 
@@ -8925,7 +8926,6 @@ services:
       - EXECUTIONS_MODE=queue
       - EXECUTIONS_TIMEOUT=3600
       - EXECUTIONS_TIMEOUT_MAX=7200
-      - OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS=true
       - N8N_RUNNERS_MODE=external
       - N8N_RUNNERS_TASK_TIMEOUT=300
       - N8N_GRACEFUL_SHUTDOWN_TIMEOUT=120
@@ -8950,9 +8950,6 @@ services:
       - EXECUTIONS_DATA_PRUNE=true
       - EXECUTIONS_DATA_MAX_AGE=336
 
-    ## 🧠 Recursos de IA
-      - N8N_AI_ENABLED=false
-
     ## 🕒 Fuso Horário
       - GENERIC_TIMEZONE=America/Sao_Paulo
       - TZ=America/Sao_Paulo
@@ -8969,7 +8966,7 @@ services:
           memory: 1024M
       labels:
         - traefik.enable=true
-        - traefik.http.routers.n8n${1:+_$1}_webhook.rule=Host(\`$url_webhookn8n\`) && !PathPrefix(\`/metrics\`) ## Url do Webhook do N8N
+        - traefik.http.routers.n8n${1:+_$1}_webhook.rule=Host(\`$url_webhookn8n\`) && !PathRegexp(\`(?i)^/metrics\`) ## Url do Webhook do N8N
         - traefik.http.routers.n8n${1:+_$1}_webhook.entrypoints=websecure
         - traefik.http.routers.n8n${1:+_$1}_webhook.priority=5
         - traefik.http.routers.n8n${1:+_$1}_webhook.tls.certresolver=letsencryptresolver
@@ -9010,7 +9007,6 @@ services:
       - EXECUTIONS_MODE=queue
       - EXECUTIONS_TIMEOUT=3600
       - EXECUTIONS_TIMEOUT_MAX=7200
-      - OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS=true
       - N8N_RUNNERS_MODE=external
       - N8N_RUNNERS_TASK_TIMEOUT=300
       - N8N_GRACEFUL_SHUTDOWN_TIMEOUT=120
@@ -9038,9 +9034,6 @@ services:
     ## ⏱️ Execuções e Limpeza
       - EXECUTIONS_DATA_PRUNE=true
       - EXECUTIONS_DATA_MAX_AGE=336
-
-    ## 🧠 Recursos de IA
-      - N8N_AI_ENABLED=false
 
     ## 🕒 Fuso Horário
       - GENERIC_TIMEZONE=America/Sao_Paulo
