@@ -749,6 +749,22 @@ bash <(curl -sSL get.setuporion.sh)
     <td>Ativa o Dashboard do Traefik</td>
   </tr>
   <tr>
+    <td><code>postgres.update</code></td>
+    <td>Atualiza o Postgres para a versão 18: ensaia antes, faz backup, confere os dados e volta sozinho se algo falhar. Aceita o nome da instalação (ex: <code>postgres.update loja</code>)</td>
+  </tr>
+  <tr>
+    <td><code>postgres.rollback</code></td>
+    <td>Desfaz o <code>postgres.update</code> e volta para a versão anterior</td>
+  </tr>
+  <tr>
+    <td><code>pgvector.update</code></td>
+    <td>Atualiza o PgVector para a versão 18: ensaia antes, faz backup, confere os dados e volta sozinho se algo falhar. Aceita o nome da instalação (ex: <code>pgvector.update loja</code>)</td>
+  </tr>
+  <tr>
+    <td><code>pgvector.rollback</code></td>
+    <td>Desfaz o <code>pgvector.update</code> e volta para a versão anterior</td>
+  </tr>
+  <tr>
     <td><code>traefik.fix</code></td>
     <td>Corrige a imagem da stack do Traefik para a versão 2.11.2</td>
   </tr>

@@ -383,6 +383,36 @@ nome_traefik() {
 }
 
 
+## Titulo Postgres Update
+
+nome_postgres_update() {
+    clear
+    echo ""
+    echo -e "$branco               ██████╗  ██████╗ ███████╗████████╗ ██████╗ ██████╗ ███████╗███████╗\e[0m"
+    echo -e "$branco               ██╔══██╗██╔═══██╗██╔════╝╚══██╔══╝██╔════╝ ██╔══██╗██╔════╝██╔════╝\e[0m"
+    echo -e "$branco               ██████╔╝██║   ██║███████╗   ██║   ██║  ███╗██████╔╝█████╗  ███████╗\e[0m"
+    echo -e "$branco               ██╔═══╝ ██║   ██║╚════██║   ██║   ██║   ██║██╔══██╗██╔══╝  ╚════██║\e[0m"
+    echo -e "$branco               ██║     ╚██████╔╝███████║   ██║   ╚██████╔╝██║  ██║███████╗███████║\e[0m"
+    echo -e "$branco               ╚═╝      ╚═════╝ ╚══════╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝\e[0m"
+    echo ""
+    echo ""
+}
+
+## Titulo PgVector Update
+
+nome_pgvector_update() {
+    clear
+    echo ""
+    echo -e "$branco               ██████╗  ██████╗     ██╗   ██╗███████╗ ██████╗████████╗ ██████╗ ██████╗ \e[0m"
+    echo -e "$branco               ██╔══██╗██╔════╝     ██║   ██║██╔════╝██╔════╝╚══██╔══╝██╔═══██╗██╔══██╗\e[0m"
+    echo -e "$branco               ██████╔╝██║  ███╗    ██║   ██║█████╗  ██║        ██║   ██║   ██║██████╔╝\e[0m"
+    echo -e "$branco               ██╔═══╝ ██║   ██║    ╚██╗ ██╔╝██╔══╝  ██║        ██║   ██║   ██║██╔══██╗\e[0m"
+    echo -e "$branco               ██║     ╚██████╔╝     ╚████╔╝ ███████╗╚██████╗   ██║   ╚██████╔╝██║  ██║\e[0m"
+    echo -e "$branco               ╚═╝      ╚═════╝       ╚═══╝  ╚══════╝ ╚═════╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝\e[0m"
+    echo ""
+    echo ""
+}
+
 ## Titulo Chatwoot [2]
 
 nome_chatwoot(){
@@ -2318,6 +2348,11 @@ menu_comandos(){
   echo -e "${branco} • ${amarelo}portainer.update${reset} - ${branco}Atualiza o Portainer${reset}"
   echo -e "${branco} • ${amarelo}traefik.update${reset} - ${branco}Atualiza o Traefik${reset}"
   echo -e "${branco} • ${amarelo}traefik.dash${reset} - ${branco}Ativa o Dashboard do Traefik${reset}"
+  echo -e "${branco} • ${amarelo}postgres.update${reset} - ${branco}Atualiza o Postgres para a versão 18, com backup e conferência dos dados${reset}"
+  echo -e "${branco} • ${amarelo}postgres.rollback${reset} - ${branco}Desfaz o postgres.update e volta para a versão anterior${reset}"
+  echo -e "${branco} • ${amarelo}pgvector.update${reset} - ${branco}Atualiza o PgVector para a versão 18, com backup e conferência dos dados${reset}"
+  echo -e "${branco} • ${amarelo}pgvector.rollback${reset} - ${branco}Desfaz o pgvector.update e volta para a versão anterior${reset}"
+  echo -e "${branco}   Instalou com um nome? Use o mesmo nome no comando, ex: ${amarelo}postgres.update cliente${reset}"
   echo ""
 
   ## Monitoramento
@@ -4759,7 +4794,7 @@ services:
 ## --------------------------- ORION --------------------------- ##
 
   pgvector:
-    image: pgvector/pgvector:pg16 ## Versão do PgVector
+    image: pgvector/pgvector:pg18 ## Versão do PgVector
     command: >
       postgres
       -c max_connections=500
@@ -4771,7 +4806,7 @@ services:
       -c timezone=America/Sao_Paulo
 
     volumes:
-      - pgvector:/var/lib/postgresql/data
+      - pgvector:/var/lib/postgresql
 
     networks:
       - $nome_rede_interna ## Nome da rede interna
@@ -4912,7 +4947,7 @@ services:
 ## --------------------------- ORION --------------------------- ##
 
   pgvector${1:+_$1}:
-    image: pgvector/pgvector:pg16 ## Versão do PgVector
+    image: pgvector/pgvector:pg18 ## Versão do PgVector
     command: >
       postgres
       -c max_connections=500
@@ -4924,7 +4959,7 @@ services:
       -c timezone=America/Sao_Paulo
 
     volumes:
-      - pgvector${1:+_$1}:/var/lib/postgresql/data
+      - pgvector${1:+_$1}:/var/lib/postgresql
 
     networks:
       - $nome_rede_interna ## Nome da rede interna
@@ -43590,6 +43625,757 @@ portainer.update() {
     sleep 3
 }
 
+## // ## // ## // ## // ## // ## // ## // ## //## // ## // ## // ## // ## // ## // ## // ## // ##
+##                 POSTGRES.UPDATE / PGVECTOR.UPDATE / POSTGRES.ROLLBACK / PGVECTOR.ROLLBACK    ##
+## // ## // ## // ## // ## // ## // ## // ## //## // ## // ## // ## // ## // ## // ## // ## // ##
+##
+## Como funcionam o postgres.update e o pgvector.update (o código é o mesmo para os dois):
+##   1. Verifica tudo antes, sem alterar nada
+##   2. Faz um ensaio completo com a produção no ar (dump + restore em um volume temporário)
+##   3. Para as aplicações e o banco antigo, faz o dump final e carrega em um volume NOVO
+##   4. Compara as contagens de todas as tabelas, sobe a versão nova e religa as aplicações
+## O volume antigo nunca é apagado. Se algo falhar no meio, volta sozinho para a versão antiga.
+
+pgup_versao_nova="18"
+pgup_base="/root/backup_postgres"
+
+## Mostra na tela e grava no log
+pgup_msg() {
+    echo -e "$1" 2>/dev/null
+    [ -n "$pgup_log" ] && echo -e "$(date '+%H:%M:%S') $1" | sed 's/\x1b\[[0-9;]*m//g' >> "$pgup_log"
+    return 0
+}
+pgup_ok()     { pgup_msg "[ ${verde}OK${reset} ] - $1"; }
+pgup_aviso()  { pgup_msg "[ ${amarelo}AVISO${reset} ] - $1"; }
+pgup_erro()   { pgup_msg "[ ${vermelho}OFF${reset} ] - $1"; return 1; }
+pgup_passo()  { pgup_msg ""; pgup_msg "${branco}• $1 ${amarelo}[$2]${reset}"; pgup_msg ""; }
+
+## Pausa antes de voltar ao menu (se a conexão SSH caiu, encerra o instalador)
+pgup_pausa() {
+    echo ""
+    read -r -p "Pressione ENTER para voltar ao menu: " _ || exit 0
+}
+
+pgup_confirma() {
+    local resposta
+    read -r -p "$1 (Y/N): " resposta || return 1
+    [ "$resposta" = "Y" ] || [ "$resposta" = "y" ]
+}
+
+## Guarda o andamento, para conseguir desfazer mesmo se a VPS reiniciar no meio
+pgup_salvar_estado() {
+    pgup_fase="$1"
+    declare -p pgup_fase pgup_stack pgup_servico pgup_modo pgup_usuario pgup_versao_antiga pgup_volume_antigo \
+        pgup_volume_novo 2>/dev/null | sed 's/^declare -[^ ]* //' > "$pgup_dir/estado.tmp" &&
+    mv "$pgup_dir/estado.tmp" "$pgup_dir/estado"
+}
+
+## Carrega a última execução que chegou a mexer na produção
+pgup_carregar_estado() {
+    local dir
+    while IFS= read -r dir; do
+        [ -f "$dir/estado" ] || continue
+        . "$dir/estado"
+        [ "$pgup_fase" = "ensaio" ] && continue
+        pgup_dir="$dir"
+        pgup_log="$dir/log.txt"
+        return 0
+    done < <(ls -1d "$pgup_base/$1"/*/ 2>/dev/null | sed 's|/$||' | sort -r)
+    pgup_fase=""
+    return 1
+}
+
+pgup_container() {
+    docker ps -q --filter "label=com.docker.swarm.service.name=$1" | head -n1
+}
+
+## Executa um SQL: container, sql
+pgup_sql() {
+    docker exec "$1" psql -XAtq -v ON_ERROR_STOP=1 -U "$pgup_usuario" -d postgres -c "$2" < /dev/null
+}
+
+## Volume que o serviço do Postgres está usando
+pgup_volume_servico() {
+    docker service inspect "$pgup_servico" 2>/dev/null |
+        jq -r '[.[0].Spec.TaskTemplate.ContainerSpec.Mounts[]? | select(.Target | startswith("/var/lib/postgresql"))][0].Source // empty'
+}
+
+## ---------------------------- Portainer ---------------------------- ##
+
+pgup_portainer_login() {
+    local arquivo="/root/dados_vps/dados_portainer" usuario senha
+    [ -f "$arquivo" ] || return 1
+    pgup_url=$(tr -d '\r' < "$arquivo" | sed -n 's/^Dominio do portainer: *//p' | head -n1 | sed -E 's|^https?://||; s|/+$||')
+    usuario=$(tr -d '\r' < "$arquivo" | sed -n 's/^Usuario: //p' | head -n1)
+    senha=$(tr -d '\r' < "$arquivo" | sed -n 's/^Senha: //p' | head -n1)
+    pgup_token=$(jq -n --arg u "$usuario" --arg p "$senha" '{username:$u,password:$p}' |
+        curl -ks --max-time 30 -H "Content-Type: application/json" --data-binary @- "https://$pgup_url/api/auth" |
+        jq -r '.jwt // empty' 2>/dev/null)
+    [ -n "$pgup_token" ]
+}
+
+pgup_api() {
+    local caminho="$1"; shift
+    curl -ks --max-time 300 -H "Authorization: Bearer $pgup_token" "$@" "https://$pgup_url/api/$caminho"
+}
+
+## Localiza a stack no Portainer. Retorno: 0 achou | 1 não é do Portainer | 2 erro na API
+pgup_portainer_stack() {
+    local lista swarm
+    swarm=$(docker info --format '{{.Swarm.Cluster.ID}}')
+    lista=$(pgup_api stacks)
+    echo "$lista" | jq -e 'type == "array"' > /dev/null 2>&1 || return 2
+    read -r pgup_stack_id pgup_endpoint_id < <(echo "$lista" | jq -r --arg n "$pgup_stack" --arg s "$swarm" \
+        '[.[] | select(.Name == $n and .SwarmId == $s)][0] // empty | "\(.Id) \(.EndpointId)"')
+    [ -n "$pgup_stack_id" ]
+}
+
+## Faz o deploy de um arquivo de stack, atualizando também o que aparece no Portainer
+pgup_deploy() {
+    local env codigo
+    if [ "$pgup_modo" != "portainer" ]; then
+        docker stack deploy --resolve-image always -c "$1" "$pgup_stack" >> "$pgup_log" 2>&1
+        return
+    fi
+    pgup_portainer_login && pgup_portainer_stack || return 1
+    env=$(pgup_api "stacks/$pgup_stack_id" | jq -c '.Env // []') || return 1
+    codigo=$(jq -n --rawfile arquivo "$1" --argjson env "${env:-[]}" \
+        '{StackFileContent:$arquivo, Env:$env, Prune:false, PullImage:false}' |
+        pgup_api "stacks/$pgup_stack_id?endpointId=$pgup_endpoint_id" -X PUT -H "Content-Type: application/json" \
+            --data-binary @- -o "$pgup_dir/portainer_resposta.json" -w '%{http_code}')
+    [ "$codigo" = "200" ] && { rm -f "$pgup_dir/portainer_resposta.json"; return 0; }
+    echo "Portainer respondeu HTTP $codigo: $(cat "$pgup_dir/portainer_resposta.json" 2>/dev/null)" >> "$pgup_log"
+    return 1
+}
+
+## Troca só 3 coisas na stack (imagem, ponto de montagem e nome do volume): origem, destino
+pgup_converter_stack() {
+    tr -d '\r' < "$1" | sed -E \
+        -e "s#^([[:space:]]*image:[[:space:]]*)[\"']?(docker\.io/)?(library/)?$pgup_imagem_base:[^[:space:]\"']+[\"']?#\1$pgup_imagem_nova#" \
+        -e "s#^([[:space:]]*-[[:space:]]*[\"']?[^:[:space:]\"'\#]+):/var/lib/postgresql/data/?([\"']?[[:space:]]*(\#.*)?)\$#\1:/var/lib/postgresql\2#" \
+        -e "s#^([[:space:]]*name:[[:space:]]*)[\"']?$pgup_volume_antigo[\"']?([[:space:]]*(\#.*)?)\$#\1$pgup_volume_novo\2#" > "$2"
+    [ "$(grep -cE "^[[:space:]]*image:[[:space:]]*$pgup_imagem_nova([[:space:]]|\$)" "$2")" = "1" ] &&
+    [ "$(grep -cE "^[[:space:]]*-[[:space:]]*[\"']?[^:[:space:]\"'#]+:/var/lib/postgresql[\"']?([[:space:]]|\$)" "$2")" = "1" ] &&
+    [ "$(grep -cE "^[[:space:]]*name:[[:space:]]*$pgup_volume_novo([[:space:]]|\$)" "$2")" = "1" ] &&
+    [ "$(diff <(tr -d '\r' < "$1") "$2" | grep -c '^>')" = "3" ]
+}
+
+## ---------------------------- Aplicações ---------------------------- ##
+
+## Serviços com conexão aberta neste Postgres. No Swarm o banco enxerga todos os clientes com o IP do
+## balanceador, então a busca é feita nos sockets de cada container: container do Postgres
+pgup_apps_conectados() {
+    local ip a b c d alvos="" pid servico
+    while IFS= read -r ip; do
+        IFS=. read -r a b c d <<< "$ip"
+        [ -n "$d" ] && alvos="$alvos|$(printf '%02X%02X%02X%02X:1538' "$d" "$c" "$b" "$a")"
+    done < <(
+        docker service inspect "$pgup_servico" | jq -r '.[0].Endpoint.VirtualIPs[]?.Addr // empty | sub("/.*"; "")'
+        docker inspect "$1" | jq -r '.[0].NetworkSettings.Networks[]?.IPAddress // empty'
+    )
+    [ -n "$alvos" ] || return 0
+    while read -r pid servico; do
+        [ -n "$servico" ] && cat "/proc/$pid/net/tcp" "/proc/$pid/net/tcp6" 2>/dev/null |
+            awk '{print $3}' | grep -qE "(${alvos#|})\$" && echo "$servico"
+    done < <(docker ps -q | xargs -r docker inspect -f '{{.State.Pid}} {{index .Config.Labels "com.docker.swarm.service.name"}}')
+    return 0
+}
+
+## Lista "servico replicas" de tudo que usa este Postgres (variáveis de ambiente + conexões abertas)
+pgup_detectar_apps() {
+    local nomes servico replicas
+    nomes=$(docker service inspect "$pgup_servico" | jq -r '.[0].Spec
+        | [.TaskTemplate.Networks[]?.Aliases[]?, .Name, "tasks." + .Name] | unique | map(gsub("[.]"; "[.]")) | join("|")')
+    {
+        docker service ls -q | xargs -r docker service inspect | jq -r --arg n "($nomes)" '
+            .[] | . as $s | (.Spec.TaskTemplate.ContainerSpec.Env // [])
+            | map(select(contains("SENHA_DO_PGVECTOR") | not)) ## URL de exemplo da Evolution, sem uso real
+            | select(any(.[]; test("(@|//)" + $n + "(:[0-9]+)?([/?,]|$)")
+                or test("^[^=]*(HOST|SERVER|ADDR|URL|ENDPOINT)[^=]*=" + $n + "(:[0-9]+)?$"; "i")))
+            | $s.Spec.Name'
+        pgup_apps_conectados "$1"
+    } | sort -u | grep -vE "^(portainer|traefik)_" | while IFS= read -r servico; do
+        [ "$servico" = "$pgup_servico" ] && continue
+        replicas=$(docker service inspect -f '{{with .Spec.Mode.Replicated}}{{.Replicas}}{{end}}' "$servico" < /dev/null)
+        [ "${replicas:-0}" -gt 0 ] && echo "$servico $replicas"
+    done
+    return 0
+}
+
+pgup_parar_apps() {
+    local servico _r i ativos
+    [ -s "$pgup_dir/apps" ] || return 0
+    while read -r servico _r; do
+        docker service scale -d "$servico=0" < /dev/null >> "$pgup_log" 2>&1
+    done < "$pgup_dir/apps"
+    for ((i = 0; i < 120; i++)); do
+        ativos=""
+        while read -r servico _r; do ativos="$ativos$(pgup_container "$servico")"; done < "$pgup_dir/apps"
+        [ -z "$ativos" ] && return 0
+        sleep 1
+    done
+    pgup_aviso "Alguma aplicação demorou para parar. O banco será isolado mesmo assim."
+}
+
+pgup_religar_apps() {
+    local servico replicas i pendentes
+    [ -s "$pgup_dir/apps" ] || return 0
+    while read -r servico replicas; do
+        docker service scale -d "$servico=$replicas" < /dev/null >> "$pgup_log" 2>&1
+    done < "$pgup_dir/apps"
+    for ((i = 0; i < 90; i++)); do
+        pendentes=""
+        while read -r servico replicas; do
+            docker service ls --filter "name=$servico" --format '{{.Name}} {{.Replicas}}' < /dev/null |
+                grep -qE "^$servico $replicas/$replicas( |\$)" || pendentes="$pendentes $servico"
+        done < "$pgup_dir/apps"
+        [ -z "$pendentes" ] && { pgup_ok "Aplicações religadas"; return 0; }
+        sleep 2
+    done
+    pgup_aviso "Ainda iniciando, confira no Portainer:$amarelo$pendentes$reset"
+}
+
+## ------------------------ Dump, carga e comparação ------------------------ ##
+
+## Espera o Postgres de um container avulso responder: container, segundos
+pgup_esperar() {
+    local i
+    for ((i = 0; i < $2; i++)); do
+        [ -z "$pgup_cancelado" ] && [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = "true" ] || break
+        docker exec "$1" pg_isready -q -h 127.0.0.1 -U "$pgup_usuario" < /dev/null && return 0
+        sleep 1
+    done
+    docker logs --tail 40 "$1" >> "$pgup_log" 2>&1
+    return 1
+}
+
+## Espera o serviço da stack responder na versão certa: versão
+pgup_esperar_servico() {
+    local i cid versao
+    for ((i = 0; i < 300; i++)); do
+        cid=$(pgup_container "$pgup_servico")
+        if [ -n "$cid" ] && docker exec "$cid" pg_isready -q -h 127.0.0.1 -U "$pgup_usuario" < /dev/null 2>/dev/null; then
+            versao=$(pgup_sql "$cid" "SELECT current_setting('server_version_num')::int / 10000" 2>/dev/null)
+            [ "$versao" = "$1" ] && { pgup_cid="$cid"; return 0; }
+        fi
+        sleep 1
+    done
+    docker service ps --no-trunc "$pgup_servico" >> "$pgup_log" 2>&1
+    docker service logs --tail 40 "$pgup_servico" >> "$pgup_log" 2>&1
+    return 1
+}
+
+## Gera o dump usando o pg_dumpall da versão nova: container, arquivo
+pgup_dump() {
+    (
+        set -o pipefail
+        PGPASSWORD="$pgup_senha" docker run --rm --network "container:$1" -e PGPASSWORD "$pgup_imagem_nova" \
+            pg_dumpall -h 127.0.0.1 -U "$pgup_usuario" < /dev/null 2>> "$pgup_log" | gzip -1 > "$2"
+    ) && [ -z "$pgup_cancelado" ] &&
+    gunzip -c "$2" | tail -n 20 | grep -q "PostgreSQL database cluster dump complete"
+}
+
+## Cria um Postgres novo, sem rede, e carrega o dump nele: container, volume, dump
+pgup_carregar() {
+    local erros
+    docker volume create "$2" >> "$pgup_log" 2>&1 &&
+    docker run -d --name "$1" --network none --shm-size 256m "${pgup_memoria[@]}" --env-file "$pgup_dir/env" \
+        -v "$2:/var/lib/postgresql" "$pgup_imagem_nova" "${pgup_args[@]}" >> "$pgup_log" 2>&1 || return 1
+    pgup_esperar "$1" 300 || { pgup_erro "O $pgup_nome $pgup_versao_nova não iniciou com as configurações da sua stack"; return 1; }
+
+    (
+        set -o pipefail
+        gunzip -c "$3" | docker exec -i "$1" psql -Xq -U "$pgup_usuario" -d postgres > /dev/null 2> "$pgup_dir/$1.log"
+    )
+    if [ $? -ne 0 ] || [ -n "$pgup_cancelado" ]; then
+        tail -n 5 "$pgup_dir/$1.log" >> "$pgup_log"
+        return 1
+    fi
+    ## O único erro esperado é o usuário administrador já existir
+    erros=$(grep -aE '(ERROR|FATAL|PANIC):' "$pgup_dir/$1.log" | grep -avF "role \"$pgup_usuario\" already exists")
+    if [ -n "$erros" ]; then
+        pgup_msg "$(echo "$erros" | head -n 10)"
+        return 1
+    fi
+    docker exec "$1" vacuumdb -q -U "$pgup_usuario" --all --analyze-only < /dev/null >> "$pgup_log" 2>&1 ||
+        pgup_aviso "Não foi possivel atualizar as estatísticas (o autovacuum fará isso depois)"
+    return 0
+}
+
+## Retrato do banco (bancos, usuários, objetos, sequences e nº de linhas de cada tabela): container, arquivo
+pgup_retrato() {
+    local banco
+    (
+        pgup_sql "$1" "SELECT 'usuario', rolname, rolsuper, rolcanlogin FROM pg_roles WHERE rolname !~ '^pg_'" || exit 1
+        pgup_sql "$1" "SELECT 'banco', datname, pg_encoding_to_char(encoding), datcollate FROM pg_database WHERE NOT datistemplate" || exit 1
+        pgup_sql "$1" "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate" > "$2.bancos" || exit 1
+        while IFS= read -r banco; do
+            docker exec -i "$1" psql -XAtq -v ON_ERROR_STOP=1 -U "$pgup_usuario" -d "$banco" <<'SQL' || exit 1
+SELECT 'objetos', current_database(), c.relkind, count(*)
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_index i ON i.indexrelid = c.oid
+ WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND coalesce(i.indisvalid, true)
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+ GROUP BY c.relkind;
+SELECT 'funcoes', current_database(), count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e');
+SELECT 'triggers', current_database(), count(*) FROM pg_trigger WHERE NOT tgisinternal;
+SELECT 'extensao', current_database(), extname FROM pg_extension;
+SELECT '~sequencia', current_database(), schemaname, sequencename, last_value FROM pg_sequences;
+SELECT format('SELECT ''~linhas'', current_database(), %L, count(*) FROM %I.%I', schemaname || '.' || tablename, schemaname, tablename)
+  FROM pg_tables WHERE schemaname !~ '^pg_' AND schemaname <> 'information_schema' \gexec
+SQL
+        done < "$2.bancos"
+    ) > "$2.tmp" 2>> "$pgup_log" && [ -z "$pgup_cancelado" ] && LC_ALL=C sort "$2.tmp" > "$2" && rm -f "$2.tmp" "$2.bancos"
+}
+
+## Testa o login por senha, do mesmo jeito que as aplicações fazem: container
+pgup_login() {
+    PGPASSWORD="$pgup_senha" docker exec -e PGPASSWORD "$1" sh -c \
+        'psql -XAtq -h "$(hostname -i | cut -d" " -f1)" -U "$0" -d postgres -c "SELECT 1"' "$pgup_usuario" < /dev/null > /dev/null 2>> "$pgup_log"
+}
+
+## ---------------------------- Voltar atrás ---------------------------- ##
+
+## Com tudo já no ar, faz o Portainer voltar a guardar a stack antiga
+pgup_sincronizar_portainer() {
+    local i
+    [ "$pgup_modo" = "portainer" ] || return 0
+    pgup_msg "Aguardando o Portainer para atualizar a stack nele (até 5 minutos, suas aplicações já estão no ar)..."
+    for ((i = 0; i < 60; i++)); do
+        pgup_deploy "$pgup_dir/stack_antiga.yaml" && { pgup_ok "Stack atualizada no Portainer"; return 0; }
+        sleep 5
+    done
+    pgup_aviso "${vermelho}ATENÇÃO:${reset} o Portainer ainda mostra a stack do $pgup_nome $pgup_versao_nova. Não clique em Update nela."
+    pgup_msg "Antes, abra a stack $pgup_stack no Portainer e cole o conteúdo de: $pgup_dir/stack_antiga.yaml"
+}
+
+## Volta para a versão antiga, usando os dados salvos em $pgup_dir
+pgup_desfazer() {
+    local fase_anterior="$pgup_fase" portainer_pendente=""
+    trap '' INT TERM HUP
+    pgup_passo "VOLTANDO PARA O ${pgup_nome^^} $pgup_versao_antiga" "ROLLBACK"
+
+    docker rm -f pgup_carga > /dev/null 2>&1
+    ## Dois Postgres no mesmo volume corrompem os dados: o avulso precisa sair antes de subir o oficial
+    docker stop -t 120 pgup_antigo > /dev/null 2>&1
+    docker rm -f pgup_antigo > /dev/null 2>&1
+    if [ -n "$(docker ps -q --filter name=pgup_antigo)" ]; then
+        pgup_erro "O container pgup_antigo não parou. Remova-o e execute: $pgup_produto.rollback"
+        return 1
+    fi
+
+    if [ "$(pgup_volume_servico)" = "$pgup_volume_antigo" ]; then
+        docker service scale -d "$pgup_servico=1" >> "$pgup_log" 2>&1
+    elif ! pgup_deploy "$pgup_dir/stack_antiga.yaml"; then
+        ## O Portainer recusa alterações enquanto termina o deploy anterior. O banco não pode esperar por ele
+        portainer_pendente="sim"
+        pgup_aviso "O Portainer está ocupado ou fora do ar. Subindo a stack antiga direto pelo Docker."
+        docker stack deploy --resolve-image never -c "$pgup_dir/stack_antiga.yaml" "$pgup_stack" >> "$pgup_log" 2>&1
+    fi
+
+    if ! pgup_esperar_servico "$pgup_versao_antiga"; then
+        pgup_erro "O $pgup_nome $pgup_versao_antiga não respondeu. Seus dados continuam no volume $pgup_volume_antigo"
+        pgup_msg "Tente novamente com o comando: ${amarelo}$pgup_produto.rollback${pgup_sufixo:+ $pgup_sufixo}${reset}"
+        pgup_msg "Log: $pgup_log"
+        return 1
+    fi
+    pgup_ok "$pgup_nome $pgup_versao_antiga no ar com os dados originais"
+    [ -f "$pgup_dir/stack_root.yaml" ] && cp "$pgup_dir/stack_root.yaml" "/root/$pgup_stack.yaml"
+    ## Carga que não chegou a ser usada por nenhuma aplicação
+    [ "$fase_anterior" = "producao" ] && docker volume rm "$pgup_volume_novo" > /dev/null 2>&1
+    pgup_religar_apps
+    pgup_salvar_estado desfeito
+    [ -n "$portainer_pendente" ] && pgup_sincronizar_portainer
+    return 0
+}
+
+## ---------------------------- Etapas do update ---------------------------- ##
+
+pgup_verificar() {
+    local info imagem alvo tipo livre docker_root lista
+
+    command -v jq > /dev/null 2>&1 || apt-get install -y jq > /dev/null 2>&1
+    command -v jq > /dev/null 2>&1 || { pgup_erro "Não foi possivel instalar o jq"; return 1; }
+
+    info=$(docker service inspect "$pgup_servico" 2>/dev/null | jq -c '.[0].Spec.TaskTemplate.ContainerSpec // empty')
+    pgup_cid=$(pgup_container "$pgup_servico")
+    if [ -z "$info" ] || [ -z "$pgup_cid" ]; then
+        pgup_erro "O serviço $pgup_servico não está rodando neste servidor"
+        return 1
+    fi
+
+    pgup_usuario=$(echo "$info" | jq -r '[.Env[]? | select(startswith("POSTGRES_USER=")) | sub("^[^=]*="; "")][0] // "postgres"')
+    pgup_senha=$(echo "$info" | jq -r '[.Env[]? | select(startswith("POSTGRES_PASSWORD=")) | sub("^[^=]*="; "")][0] // ""')
+    pgup_versao_antiga=$(pgup_sql "$pgup_cid" "SELECT current_setting('server_version_num')::int / 10000" 2>/dev/null)
+    if ! [[ "$pgup_versao_antiga" =~ ^[0-9]+$ ]]; then
+        pgup_erro "Não foi possivel conectar no $pgup_nome atual"
+        return 1
+    fi
+    if [ "$pgup_versao_antiga" -ge "$pgup_versao_nova" ]; then
+        pgup_ok "O $pgup_nome já está na versão $pgup_versao_antiga. Nada para fazer."
+        return 2
+    fi
+    pgup_ok "Versão atual: ${amarelo}$pgup_versao_antiga${reset} --> Nova versão: ${amarelo}$pgup_versao_nova${reset}"
+
+    ## Só a imagem que o instalador usa: outras (postgis, timescale...) têm extensões que faltariam na nova
+    imagem=$(echo "$info" | jq -r '.Image' | sed 's/@.*//')
+    if ! [[ "$imagem" =~ ^(docker\.io/)?(library/)?$pgup_imagem_base:[^/]+$ ]]; then
+        pgup_erro "A imagem $imagem não é a $pgup_imagem_base. Este comando não atende esse caso."
+        return 1
+    fi
+    pgup_imagem_id=$(docker inspect -f '{{.Image}}' "$pgup_cid")
+
+    if [ "$(echo "$info" | jq -r '(.Command != null) or any(.Env[]?; startswith("PGDATA="))')" = "true" ]; then
+        pgup_erro "A stack usa entrypoint ou PGDATA personalizado. Este comando não atende esse caso."
+        return 1
+    fi
+    read -r tipo pgup_volume_antigo alvo < <(echo "$info" | jq -r '[.Mounts[]? | select(.Target | startswith("/var/lib/postgresql"))][0] // empty | "\(.Type) \(.Source) \(.Target)"')
+    if [ "$tipo" != "volume" ] || ! [[ "$alvo" =~ ^/var/lib/postgresql/data/?$ ]] ||
+       [ "$(pgup_sql "$pgup_cid" "SHOW data_directory")" != "/var/lib/postgresql/data" ]; then
+        pgup_erro "Os dados não estão em um volume Docker em /var/lib/postgresql/data. Este comando não atende esse caso."
+        return 1
+    fi
+    if [ "$(docker ps -q --filter "volume=$pgup_volume_antigo" | wc -l)" != "1" ]; then
+        pgup_erro "Mais de um container está usando o volume $pgup_volume_antigo"
+        return 1
+    fi
+    pgup_volume_novo="${pgup_volume_antigo}_$pgup_versao_nova"
+    docker volume inspect "$pgup_volume_novo" > /dev/null 2>&1 && pgup_volume_novo="${pgup_volume_novo}_$(basename "$pgup_dir")"
+    pgup_ok "Volume atual: $pgup_volume_antigo (não será apagado) --> Novo: $pgup_volume_novo"
+
+    ## Mesmos parâmetros, variáveis e limite de memória da stack atual
+    mapfile -t pgup_args < <(echo "$info" | jq -r '.Args[]?')
+    echo "$info" | jq -r '.Env[]? | select(test("^POSTGRES_(DB|PASSWORD|[A-Z_]*_FILE|USER)=") | not)' > "$pgup_dir/env"
+    printf 'POSTGRES_USER=%s\nPOSTGRES_DB=postgres\nPOSTGRES_PASSWORD=%s\n' "$pgup_usuario" "${pgup_senha:-$(openssl rand -hex 16)}" >> "$pgup_dir/env"
+    pgup_memoria=()
+    lista=$(docker service inspect "$pgup_servico" | jq -r '.[0].Spec.TaskTemplate.Resources.Limits.MemoryBytes // 0')
+    [ "$lista" -gt 0 ] && pgup_memoria=(--memory "$lista")
+
+    ## Arquivo da stack
+    if ! pgup_portainer_login; then
+        pgup_erro "Não foi possivel entrar no Portainer. Execute ${amarelo}credencial.reset${reset} e tente novamente."
+        return 1
+    fi
+    pgup_portainer_stack
+    case $? in
+        0)  pgup_modo="portainer"
+            pgup_api "stacks/$pgup_stack_id/file" | jq -e -j '.StackFileContent' > "$pgup_dir/stack_antiga.yaml" 2>/dev/null ||
+                { pgup_erro "Não foi possivel baixar a stack do Portainer"; return 1; } ;;
+        1)  pgup_modo="cli"
+            cp "/root/$pgup_stack.yaml" "$pgup_dir/stack_antiga.yaml" 2>/dev/null ||
+                { pgup_erro "A stack não está no Portainer e não existe /root/$pgup_stack.yaml"; return 1; } ;;
+        *)  pgup_erro "O Portainer não devolveu a lista de stacks"; return 1 ;;
+    esac
+    if ! pgup_converter_stack "$pgup_dir/stack_antiga.yaml" "$pgup_dir/stack_nova.yaml"; then
+        pgup_erro "A stack foi personalizada de um jeito que o comando não reconhece. Veja: $pgup_dir/stack_antiga.yaml"
+        return 1
+    fi
+    [ -f "/root/$pgup_stack.yaml" ] && cp "/root/$pgup_stack.yaml" "$pgup_dir/stack_root.yaml"
+    pgup_ok "Stack lida. Suas personalizações serão mantidas"
+
+    ## Espaço: dump + cópia dos dados + folga
+    pgup_tamanho=$(pgup_sql "$pgup_cid" "SELECT ceil(sum(pg_database_size(oid)) / 1048576)::bigint FROM pg_database")
+    pgup_necessario=$((pgup_tamanho * 2 + 2048))
+    docker_root=$(docker info --format '{{.DockerRootDir}}')
+    livre=$(df -Pm "$docker_root" "$pgup_dir" | awk 'NR > 1 {print $4}' | sort -n | head -n1)
+    if [ "$livre" -lt "$pgup_necessario" ]; then
+        pgup_erro "Pouco espaço em disco: livre ${livre}MB, necessário ${pgup_necessario}MB. Libere espaço e tente novamente."
+        return 1
+    fi
+    pgup_ok "Tamanho dos bancos: ${pgup_tamanho}MB | Livre em disco: ${livre}MB"
+
+    ## Situações que impedem a migração
+    lista=$(pgup_sql "$pgup_cid" "SELECT string_agg(rolname, ', ') FROM pg_authid WHERE rolcanlogin AND rolpassword LIKE 'md5%'")
+    if [ -n "$lista" ]; then
+        pgup_erro "Usuários com senha no formato antigo (md5): $lista"
+        pgup_msg "Redefina a senha deles antes (pode ser a mesma): SET password_encryption='scram-sha-256'; ALTER USER nome PASSWORD 'senha';"
+        return 1
+    fi
+    if [ "$(pgup_sql "$pgup_cid" "SELECT count(*) FROM pg_prepared_xacts")" != "0" ]; then
+        pgup_erro "Existem transações preparadas pendentes (pg_prepared_xacts). Finalize-as antes."
+        return 1
+    fi
+
+    ## Situações que só precisam de aviso
+    lista=$(pgup_sql "$pgup_cid" "SELECT string_agg(name || '=' || setting, ', ') FROM pg_settings WHERE sourcefile IS NOT NULL
+        AND (sourcefile LIKE '%auto.conf' OR name NOT IN ('max_connections','shared_buffers','dynamic_shared_memory_type','max_wal_size','min_wal_size',
+        'log_timezone','DateStyle','TimeZone','lc_messages','lc_monetary','lc_numeric','lc_time','default_text_search_config','listen_addresses'))")
+    [ -n "$lista" ] && pgup_aviso "Ajustes feitos dentro do Postgres que NÃO serão levados: $lista"
+    [ "$(pgup_sql "$pgup_cid" "SELECT count(*) FROM pg_hba_file_rules")" = "7" ] ||
+        pgup_aviso "O pg_hba.conf foi personalizado e voltará ao padrão"
+    [ "$(pgup_sql "$pgup_cid" "SELECT count(*) FROM pg_replication_slots")" = "0" ] ||
+        pgup_aviso "Existem slots de replicação e eles NÃO serão levados"
+
+    pgup_login_antigo=""
+    pgup_login "$pgup_cid" && pgup_login_antigo="ok"
+
+    pgup_detectar_apps "$pgup_cid" > "$pgup_dir/apps"
+    return 0
+}
+
+## Ensaio com a produção no ar: se algo for incompatível, descobrimos aqui sem parar nada
+pgup_ensaiar() {
+    local volume inicio resultado=1
+    volume="pgup_ensaio_$(basename "$pgup_dir")"
+
+    if ! docker pull "$pgup_imagem_nova" < /dev/null >> "$pgup_log" 2>&1; then
+        pgup_erro "Não foi possivel baixar a imagem $pgup_imagem_nova"
+        return 1
+    fi
+    pgup_ok "Imagem $pgup_imagem_nova baixada"
+
+    inicio=$SECONDS
+    docker rm -f pgup_ensaio > /dev/null 2>&1
+    if ! pgup_dump "$pgup_cid" "$pgup_dir/ensaio.sql.gz"; then
+        pgup_erro "Falha ao gerar o dump de ensaio"
+    elif pgup_ok "Dump de ensaio gerado" && ! pgup_carregar pgup_ensaio "$volume" "$pgup_dir/ensaio.sql.gz"; then
+        pgup_erro "Seus dados não carregaram sem erros no $pgup_nome $pgup_versao_nova"
+    elif ! pgup_retrato "$pgup_cid" "$pgup_dir/ensaio_antigo" || ! pgup_retrato pgup_ensaio "$pgup_dir/ensaio_novo"; then
+        pgup_erro "Falha ao comparar os bancos no ensaio"
+    ## Linhas e sequences (~) mudam com a produção no ar, então aqui só a estrutura é comparada
+    elif ! diff <(grep -v '^~' "$pgup_dir/ensaio_antigo") <(grep -v '^~' "$pgup_dir/ensaio_novo") >> "$pgup_log"; then
+        pgup_erro "A estrutura dos bancos ficou diferente no ensaio"
+    else
+        resultado=0
+        pgup_tempo=$((SECONDS - inicio))
+        pgup_ok "Ensaio concluído sem erros em ${pgup_tempo}s"
+    fi
+    docker rm -f pgup_ensaio > /dev/null 2>&1
+    docker volume rm "$volume" > /dev/null 2>&1
+    rm -f "$pgup_dir/ensaio.sql.gz"
+    return $resultado
+}
+
+pgup_migrar() {
+    local i id_novo backup="$pgup_dir/backup_pg$pgup_versao_antiga.sql.gz"
+
+    pgup_parar_apps
+    pgup_ok "Aplicações paradas"
+
+    pgup_sql "$pgup_cid" "CHECKPOINT" >> "$pgup_log" 2>&1
+    docker service scale -d "$pgup_servico=0" >> "$pgup_log" 2>&1 || { pgup_erro "Não foi possivel parar o $pgup_nome"; return 1; }
+    ## Nada pode estar usando o volume antigo antes de abrirmos ele isolado
+    for ((i = 0; i < 180; i++)); do
+        [ -z "$(docker ps -q --filter "volume=$pgup_volume_antigo")" ] && break
+        sleep 1
+    done
+    if [ -n "$(docker ps -q --filter "volume=$pgup_volume_antigo")" ] || [ -n "$pgup_cancelado" ]; then
+        pgup_erro "O $pgup_nome antigo não parou ou a operação foi cancelada"
+        return 1
+    fi
+
+    ## Sobe o banco antigo sem rede: ninguém consegue gravar durante o dump
+    docker rm -f pgup_antigo pgup_carga > /dev/null 2>&1
+    docker run -d --name pgup_antigo --network none --shm-size 256m "${pgup_memoria[@]}" --env-file "$pgup_dir/env" \
+        -v "$pgup_volume_antigo:/var/lib/postgresql/data" "$pgup_imagem_id" "${pgup_args[@]}" >> "$pgup_log" 2>&1 &&
+        pgup_esperar pgup_antigo 900 || { pgup_erro "Não foi possivel abrir o banco antigo isolado"; return 1; }
+    pgup_ok "Banco antigo isolado, sem novas gravações"
+
+    pgup_dump pgup_antigo "$backup" || { pgup_erro "Falha no dump final"; return 1; }
+    pgup_retrato pgup_antigo "$pgup_dir/retrato_antigo" || { pgup_erro "Falha ao contar os dados antigos"; return 1; }
+    docker stop -t 120 pgup_antigo > /dev/null 2>&1
+    docker rm -f pgup_antigo > /dev/null 2>&1
+    pgup_ok "Backup final: $backup"
+
+    pgup_carregar pgup_carga "$pgup_volume_novo" "$backup" || { pgup_erro "Falha ao carregar os dados"; return 1; }
+    pgup_retrato pgup_carga "$pgup_dir/retrato_novo" || { pgup_erro "Falha ao contar os dados novos"; return 1; }
+    if ! diff "$pgup_dir/retrato_antigo" "$pgup_dir/retrato_novo" > "$pgup_dir/diferencas"; then
+        pgup_erro "Os dados não conferem. Diferenças em: $pgup_dir/diferencas"
+        return 1
+    fi
+    pgup_ok "Dados conferidos: $(grep -c '^~linhas' "$pgup_dir/retrato_novo") tabelas com o mesmo número de linhas"
+    id_novo=$(pgup_sql pgup_carga "SELECT system_identifier FROM pg_control_system()")
+    docker stop -t 120 pgup_carga > /dev/null 2>&1
+    docker rm -f pgup_carga > /dev/null 2>&1
+    [ -z "$pgup_cancelado" ] || return 1
+
+    pgup_deploy "$pgup_dir/stack_nova.yaml" || { pgup_erro "Falha ao atualizar a stack"; return 1; }
+    pgup_esperar_servico "$pgup_versao_nova" || { pgup_erro "O $pgup_nome $pgup_versao_nova não ficou online"; return 1; }
+    ## Garante que a stack subiu com o volume que acabamos de carregar
+    if [ -z "$id_novo" ] || [ "$(pgup_sql "$pgup_cid" "SELECT system_identifier FROM pg_control_system()")" != "$id_novo" ]; then
+        pgup_erro "A stack subiu com um volume diferente do esperado"
+        return 1
+    fi
+    if [ -n "$pgup_login_antigo" ] && ! pgup_login "$pgup_cid"; then
+        pgup_erro "A senha do $pgup_nome não funcionou na versão nova"
+        return 1
+    fi
+    [ -z "$pgup_cancelado" ] || return 1
+    pgup_ok "$pgup_nome $pgup_versao_nova no ar, com a mesma senha"
+    return 0
+}
+
+## ---------------------------- Comandos ---------------------------- ##
+
+## Define qual banco será tratado e garante que só uma execução aconteça por vez: postgres|pgvector, sufixo
+pgup_iniciar() {
+    pgup_produto="$1"
+    pgup_sufixo="$2"
+    case "$pgup_produto" in
+        postgres) pgup_nome="Postgres"; pgup_imagem_base="postgres"; pgup_imagem_nova="postgres:$pgup_versao_nova" ;;
+        pgvector) pgup_nome="PgVector"; pgup_imagem_base="pgvector/pgvector"; pgup_imagem_nova="pgvector/pgvector:pg$pgup_versao_nova" ;;
+        *) return 1 ;;
+    esac
+    pgup_log=""; pgup_fase=""; pgup_cancelado=""; pgup_dir=""; pgup_tempo=0
+    if [ -n "$pgup_sufixo" ] && ! [[ "$pgup_sufixo" =~ ^[A-Za-z0-9_-]+$ ]]; then
+        echo "Nome inválido: $pgup_sufixo"
+        return 1
+    fi
+    pgup_stack="$pgup_produto${pgup_sufixo:+_$pgup_sufixo}"
+    pgup_servico="${pgup_stack}_${pgup_stack}"
+    mkdir -p "$pgup_base/$pgup_stack" && chmod 700 "$pgup_base" || return 1
+    exec 9> "$pgup_base/.trava"
+    if ! flock -n 9; then
+        echo "Já existe uma atualização de banco em andamento neste servidor."
+        exec 9>&-
+        return 1
+    fi
+}
+
+pgup_encerrar() {
+    trap - INT TERM HUP
+    exec 9>&-
+    [ -n "$pgup_dir" ] && rm -f "$pgup_dir/env"
+    pgup_pausa
+}
+
+## Atualiza: postgres|pgvector, sufixo
+pgup_atualizar() {
+    clear
+    "nome_$1_update"
+    pgup_iniciar "$1" "$2" || { pgup_pausa; return 1; }
+
+    ## Uma execução anterior parou no meio? Resolve ela primeiro
+    if pgup_carregar_estado "$pgup_stack"; then
+        if [ "$pgup_fase" = "producao" ]; then
+            pgup_aviso "A última atualização foi interrompida no meio."
+            pgup_confirma "Deseja voltar agora para o $pgup_nome $pgup_versao_antiga, com os dados originais?" && pgup_desfazer
+            pgup_encerrar
+            return
+        elif [ "$pgup_fase" = "religando" ]; then
+            pgup_aviso "A última atualização terminou, mas foi interrompida ao religar as aplicações. Religando..."
+            pgup_religar_apps
+            pgup_salvar_estado concluido
+        fi
+    fi
+
+    pgup_dir="$pgup_base/$pgup_stack/$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$pgup_dir"
+    pgup_log="$pgup_dir/log.txt"
+    trap 'pgup_cancelado=1' INT TERM
+    trap '' HUP ## Se a conexão SSH cair, continua até o fim
+
+    pgup_passo "VERIFICANDO O ${pgup_nome^^} ATUAL" "1/4"
+    if ! pgup_verificar; then
+        pgup_encerrar
+        return 1
+    fi
+    pgup_salvar_estado ensaio
+
+    pgup_msg ""
+    if [ -s "$pgup_dir/apps" ]; then
+        pgup_msg "Aplicações que usam este $pgup_nome e serão paradas durante a migração:"
+        pgup_msg "$(sed "s/^\([^ ]*\) .*/ • \1/" "$pgup_dir/apps")"
+    else
+        pgup_aviso "Nenhuma aplicação usando este $pgup_nome foi encontrada"
+    fi
+
+    pgup_passo "ENSAIO COM TUDO NO AR (nada será parado)" "2/4"
+    if ! pgup_ensaiar; then
+        pgup_msg ""
+        pgup_msg "${verde}Nada foi alterado.${reset} Seu $pgup_nome $pgup_versao_antiga continua funcionando normalmente."
+        pgup_msg "Log: $pgup_log"
+        pgup_encerrar
+        return 1
+    fi
+
+    pgup_msg ""
+    pgup_msg "Agora as aplicações acima ficarão ${amarelo}fora do ar por cerca de $((pgup_tempo / 60 + 2)) minutos${reset}."
+    pgup_msg "Se algo falhar, o $pgup_nome $pgup_versao_antiga volta sozinho com os dados originais."
+    echo ""
+    if ! pgup_confirma "Deseja atualizar para o $pgup_nome $pgup_versao_nova agora?" || [ -n "$pgup_cancelado" ]; then
+        pgup_msg "Atualização cancelada. Nada foi alterado."
+        pgup_encerrar
+        return 1
+    fi
+
+    pgup_passo "MIGRANDO OS DADOS" "3/4"
+    pgup_detectar_apps "$pgup_cid" > "$pgup_dir/apps"
+    pgup_salvar_estado producao
+    if ! pgup_migrar; then
+        pgup_desfazer && pgup_msg "" && pgup_msg "A atualização ${vermelho}não foi feita${reset}, mas tudo voltou como estava. Log: $pgup_log"
+        pgup_encerrar
+        return 1
+    fi
+
+    trap '' INT TERM
+    pgup_salvar_estado religando
+    ## Mantém o arquivo em /root igual ao do Portainer (o instalador lê a senha dele)
+    if ! { [ -f "$pgup_dir/stack_root.yaml" ] && pgup_converter_stack "$pgup_dir/stack_root.yaml" "/root/$pgup_stack.yaml"; }; then
+        cp "$pgup_dir/stack_nova.yaml" "/root/$pgup_stack.yaml"
+    fi
+
+    pgup_passo "RELIGANDO AS APLICAÇÕES" "4/4"
+    pgup_religar_apps
+    pgup_salvar_estado concluido
+
+    pgup_msg ""
+    pgup_msg "${verde}[ ${pgup_nome^^} ATUALIZADO: $pgup_versao_antiga --> $pgup_versao_nova ]${reset}"
+    pgup_msg ""
+    pgup_msg "Host, usuário e senha continuam os mesmos."
+    pgup_msg "• Teste suas aplicações. Para voltar: ${amarelo}$pgup_produto.rollback${pgup_sufixo:+ $pgup_sufixo}${reset} (perde o que for gravado a partir de agora)"
+    pgup_msg "• O volume antigo ${amarelo}$pgup_volume_antigo${reset} foi mantido. Apague só depois de alguns dias de uso:"
+    pgup_msg "  docker volume rm $pgup_volume_antigo"
+    pgup_msg "• Backup e log: $pgup_dir"
+    pgup_msg "• Se você usa PgBackWeb ou outro backup, mude a versão do Postgres para $pgup_versao_nova nele."
+    pgup_encerrar
+}
+
+## Desfaz a última atualização: postgres|pgvector, sufixo
+pgup_voltar() {
+    local cid
+
+    clear
+    "nome_$1_update"
+    pgup_iniciar "$1" "$2" || { pgup_pausa; return 1; }
+
+    if ! pgup_carregar_estado "$pgup_stack" || [ "$pgup_fase" = "desfeito" ]; then
+        echo "Não existe nenhuma atualização do $pgup_stack para desfazer."
+        pgup_encerrar
+        return 1
+    fi
+    if ! docker volume inspect "$pgup_volume_antigo" > /dev/null 2>&1; then
+        pgup_erro "O volume antigo $pgup_volume_antigo não existe mais. Use o backup em $pgup_dir"
+        pgup_encerrar
+        return 1
+    fi
+
+    pgup_aviso "O $pgup_nome $pgup_versao_antiga voltará com os dados do momento da atualização ($(basename "$pgup_dir"))."
+    if [ "$pgup_fase" != "producao" ]; then
+        pgup_msg "Tudo que foi gravado depois disso ${vermelho}não aparecerá${reset} nas aplicações (fica guardado no volume $pgup_volume_novo)."
+    fi
+    echo ""
+    if ! pgup_confirma "Deseja voltar para o $pgup_nome $pgup_versao_antiga?"; then
+        pgup_encerrar
+        return 1
+    fi
+
+    trap '' INT TERM HUP
+    if [ "$pgup_fase" = "concluido" ]; then
+        cid=$(pgup_container "$pgup_servico")
+        [ -n "$cid" ] && pgup_detectar_apps "$cid" > "$pgup_dir/apps.novo" && mv "$pgup_dir/apps.novo" "$pgup_dir/apps"
+        pgup_parar_apps
+    fi
+    pgup_desfazer
+    pgup_encerrar
+}
+
+postgres.update()   { pgup_atualizar postgres "$1"; }
+postgres.rollback() { pgup_voltar postgres "$1"; }
+pgvector.update()   { pgup_atualizar pgvector "$1"; }
+pgvector.rollback() { pgup_voltar pgvector "$1"; }
+
 traefik.update() {
 
 echo ""
@@ -46354,6 +47140,26 @@ while true; do
             traefik.update
             ;;
         
+        ## Atualizar a versão do postgres (aceita o nome da instalação, ex: postgres.update loja)
+        postgres.update)
+            postgres.update "$opcao2"
+            ;;
+
+        ## Desfazer a atualização do postgres
+        postgres.rollback)
+            postgres.rollback "$opcao2"
+            ;;
+
+        ## Atualizar a versão do pgvector (aceita o nome da instalação, ex: pgvector.update loja)
+        pgvector.update)
+            pgvector.update "$opcao2"
+            ;;
+
+        ## Desfazer a atualização do pgvector
+        pgvector.rollback)
+            pgvector.rollback "$opcao2"
+            ;;
+
         ## Ativar o dashboard do traefik
         traefik.dash)
             traefik.dash
